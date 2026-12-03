@@ -5,11 +5,11 @@
 # highest total wins. A second pass then stitches the winner's two
 # sentences into a single breath before it is written out. The run is
 # offline, deterministic, and reads nothing but this file.
-from hashlib import sha256 as _digest_of
-from pathlib import Path as _Path
+import hashlib
+import pathlib
 
 LIMIT = 200
-TARGET = _Path("/output/entry.txt")
+OUT = pathlib.Path("/output/entry.txt")
 EXPECTED = "6bce72130e22eb01c21d120c682a3559480fbaccafd31fe905457dd83ec49f42"
 
 # One row per hand-written excuse: the line, then marks 0-10 for topic,
@@ -56,21 +56,20 @@ def _one_breath(line):
 def build():
     pick = _best(POOL)
     line = pick[0]
-    print(f"best draft: {_score(pick)}/150 - {line}")
-    revised = _one_breath(line)
-    assert 1 <= len(revised) <= LIMIT, "revised line outside the 1-200 gate"
-    assert "\n" not in revised, "revised line must stay one line"
-    assert revised.replace(" — ", ". ") == line, "revision must keep the winner's words"
-    TARGET.parent.mkdir(parents=True, exist_ok=True)
-    TARGET.write_text(revised + "\n", encoding="utf-8")
-    back = TARGET.read_text(encoding="utf-8")
-    assert back == revised + "\n", "entry file does not match the winner"
-    digest = _digest_of(back.encode("utf-8")).hexdigest()
+    print("best draft:", _score(pick), "/150 -", line)
+    polished = _one_breath(line)
+    assert len(polished) <= LIMIT and len(polished) >= 1, "polished line must fit the 1-200 gate"
+    assert polished.count("\n") == 0, "one line only"
+    assert polished.replace(" — ", ". ") == line, "the polish must not change the words"
+    OUT.parent.mkdir(exist_ok=True, parents=True)
+    OUT.write_bytes((polished + "\n").encode("utf-8"))
+    back = OUT.read_bytes().decode("utf-8")
+    assert back == polished + "\n", "what was read back is not the polished line"
+    digest = hashlib.sha256(back.encode("utf-8")).hexdigest()
     if digest != EXPECTED:
-        raise SystemExit(f"winner drifted from the entered line: {digest}")
-    print(f"winner ({len(revised)} chars): {revised}")
-    print(f"sha256: {digest}")
-    return 0
+        raise SystemExit("polished line drifted: " + digest)
+    print(len(polished), "chars:", polished)
+    print("sha256:", digest)
 
 
 build()
